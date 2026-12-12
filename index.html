@@ -208,6 +208,14 @@ a:focus-visible,summary:focus-visible{outline:2px solid var(--lime);outline-offs
 </script>
 <script>
 {
+  // Planilha de onde a página lê as notícias. Para trocar de planilha, mude só estas constantes.
+  const PLANILHA_ID = '11dqy-zwe3X97HSwM8o_KUCL_MdaZZRoFMTUXojdW3FU';
+  const PLANILHA_ABA = 'noticias';
+  // Opcional: link CSV de "Publicar na web" (termina em output=csv). Usado se o primeiro caminho falhar.
+  const PLANILHA_CSV = '';
+  const MAX_EDICOES = 10;
+  const ESPERA_MS = 6000;
+
   const meses = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const dia = iso => { const [a,m,d] = String(iso).split('-').map(Number); return a && m && d ? `${d} de ${meses[m-1]} de ${a}` : esc(iso); };
@@ -216,47 +224,153 @@ a:focus-visible,summary:focus-visible{outline:2px solid var(--lime);outline-offs
   const fonte = n => `<p class="src">${esc(n.fonte)}, ${curta(n.data)}. <a href="${link(n.url)}" rel="noopener">Ler a matéria original</a></p>`;
   const cores = ['var(--lime)','#7b7d72','#3a3b36'];
 
-  let eds = [];
-  try { eds = JSON.parse(document.getElementById('edicoes').textContent); } catch (e) { eds = []; }
-  const ed = eds[0];
-  if (ed) {
-    document.getElementById('ed-data').textContent = 'Edição de ' + dia(ed.data);
-    if (ed.periodo) document.getElementById('ed-periodo').textContent = ed.periodo;
-    const d = ed.destaque;
-    if (d) {
-      const barras = Array.isArray(d.barras) && d.barras.length ? `
-        <h3>${esc(d.barrasTitulo)}</h3>
-        <div class="stack" role="img" aria-label="${esc(d.barras.map(b => b.rotulo + ' ' + b.valor + '%').join(', '))}">
-          ${d.barras.map(b => `<div style="width:${Math.max(0, Math.min(100, Number(b.valor) || 0))}%">${esc(b.valor)}%</div>`).join('')}
-        </div>
-        <div class="keys">${d.barras.map((b,i) => `<span><i style="background:${cores[i % 3]}"></i>${esc(b.rotulo)}</span>`).join('')}</div>` : '';
-      const fig = d.numero ? `<div class="fig"><div class="n">${esc(d.numero)}</div><div class="l">${esc(d.numeroRotulo)}</div>${barras}</div>` : '<div></div>';
-      document.getElementById('lead').innerHTML = `
-        <div>
-          <span class="tag">${esc(d.tema)}</span>
-          <h1>${esc(d.titulo)}</h1>
-          <p>${esc(d.resumo)}</p>
-          ${d.porque ? `<p class="why"><b>Por que importa.</b> ${esc(d.porque)}</p>` : ''}
-          ${fonte(d)}
-        </div>${fig}`;
+  // Aceita 2026-12-12, 12/12/2026 e o formato Date(2026,11,12) da planilha.
+  const isoData = v => {
+    const s = String(v ?? '').trim();
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+    m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+    m = s.match(/^Date\((\d+),(\d+),(\d+)/);
+    if (m) return `${m[1]}-${String(+m[2] + 1).padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+    return s;
+  };
+
+  // "Setor público: 46; Planos privados: 27" vira [{rotulo, valor}].
+  const lerBarras = s => String(s ?? '').split(';').map(p => {
+    const i = p.lastIndexOf(':');
+    if (i < 0) return null;
+    const rotulo = p.slice(0, i).trim(), valor = Number(p.slice(i + 1).trim().replace(',', '.'));
+    return rotulo && Number.isFinite(valor) ? {rotulo, valor} : null;
+  }).filter(Boolean);
+
+  const deGviz = txt => {
+    const ini = txt.indexOf('{'), fim = txt.lastIndexOf('}');
+    const r = JSON.parse(txt.slice(ini, fim + 1));
+    if (r.status === 'error' || !r.table) throw new Error('planilha indisponível');
+    const val = c => {
+      if (!c) return '';
+      if (typeof c.v === 'string' && /^Date\(/.test(c.v)) return c.v;
+      return c.v ?? c.f ?? '';
+    };
+    let nomes = r.table.cols.map(c => String(c.label || '').trim());
+    let linhas = r.table.rows.map(l => (l.c || []).map(val));
+    if (!nomes.includes('titulo') && linhas.length) { nomes = linhas[0].map(String); linhas = linhas.slice(1); }
+    return linhas.map(l => Object.fromEntries(nomes.map((n, i) => [n, l[i] ?? ''])));
+  };
+
+  const deCsv = txt => {
+    const linhas = []; let linha = [], campo = '', aspas = false;
+    for (let i = 0; i < txt.length; i++) {
+      const c = txt[i];
+      if (aspas) {
+        if (c === '"' && txt[i + 1] === '"') { campo += '"'; i++; }
+        else if (c === '"') aspas = false;
+        else campo += c;
+      } else if (c === '"') aspas = true;
+      else if (c === ',') { linha.push(campo); campo = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && txt[i + 1] === '\n') i++;
+        linha.push(campo); linhas.push(linha); linha = []; campo = '';
+      } else campo += c;
     }
-    document.getElementById('lista').innerHTML = (ed.noticias || []).map(n => `
-      <article>
-        <span class="tag">${esc(n.tema)}</span>
-        <h3>${esc(n.titulo)}</h3>
-        <p>${esc(n.resumo)}</p>
-        ${n.porque ? `<p class="why"><b>Por que importa.</b> ${esc(n.porque)}</p>` : ''}
-        ${fonte(n)}
-      </article>`).join('');
-  }
-  const ant = eds.slice(1);
-  if (ant.length) {
-    document.getElementById('hist-vazio').textContent = 'As últimas edições, da mais recente para a mais antiga.';
-    document.getElementById('hist').innerHTML = ant.map(e => {
-      const itens = [e.destaque, ...(e.noticias || [])].filter(Boolean);
-      return `<li><details><summary>${dia(e.data)}, ${itens.length} notícias</summary><ul>${itens.map(n => `<li><a href="${link(n.url)}" rel="noopener">${esc(n.titulo)}</a> <span class="src">${esc(n.fonte)}</span></li>`).join('')}</ul></details></li>`;
-    }).join('');
-  }
+    if (campo || linha.length) { linha.push(campo); linhas.push(linha); }
+    const [nomes = [], ...resto] = linhas;
+    return resto.map(l => Object.fromEntries(nomes.map((n, i) => [n.trim(), l[i] ?? ''])));
+  };
+
+  // Agrupa as linhas por edição: ordem 1 é o destaque, a mais recente primeiro.
+  const montar = linhas => {
+    const grupos = new Map();
+    for (const l of linhas) {
+      const d = isoData(l.data_edicao);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !String(l.titulo ?? '').trim()) continue;
+      if (!grupos.has(d)) grupos.set(d, []);
+      grupos.get(d).push(l);
+    }
+    return [...grupos.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, MAX_EDICOES).map(([data, ls]) => {
+      const vistos = new Set();
+      const itens = ls.slice().sort((a, b) => (Number(a.ordem) || 999) - (Number(b.ordem) || 999))
+        .filter(l => { const k = String(l.url || l.titulo).trim(); if (vistos.has(k)) return false; vistos.add(k); return true; })
+        .map(l => ({
+          tema: l.tema, titulo: l.titulo, resumo: l.resumo, porque: l.por_que_importa, fonte: l.fonte,
+          url: String(l.url ?? '').trim(), data: isoData(l.data_publicacao),
+          numero: String(l.numero ?? '').trim(), numeroRotulo: l.numero_rotulo,
+          barrasTitulo: l.barras_titulo, barras: lerBarras(l.barras)
+        }));
+      const periodo = (ls.find(l => String(l.periodo ?? '').trim()) || {}).periodo || '';
+      return {data, periodo, destaque: itens[0], noticias: itens.slice(1)};
+    });
+  };
+
+  const buscar = async (url, ler) => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ESPERA_MS);
+    try {
+      const r = await fetch(url, {signal: ctl.signal, cache: 'no-store'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return montar(ler(await r.text()));
+    } finally { clearTimeout(t); }
+  };
+
+  const desenhar = eds => {
+    const ed = eds[0];
+    if (ed) {
+      document.getElementById('ed-data').textContent = 'Edição de ' + dia(ed.data);
+      if (ed.periodo) document.getElementById('ed-periodo').textContent = ed.periodo;
+      const d = ed.destaque;
+      if (d) {
+        const barras = Array.isArray(d.barras) && d.barras.length ? `
+          <h3>${esc(d.barrasTitulo)}</h3>
+          <div class="stack" role="img" aria-label="${esc(d.barras.map(b => b.rotulo + ' ' + b.valor + '%').join(', '))}">
+            ${d.barras.map(b => `<div style="width:${Math.max(0, Math.min(100, Number(b.valor) || 0))}%">${esc(b.valor)}%</div>`).join('')}
+          </div>
+          <div class="keys">${d.barras.map((b,i) => `<span><i style="background:${cores[i % 3]}"></i>${esc(b.rotulo)}</span>`).join('')}</div>` : '';
+        const fig = d.numero ? `<div class="fig"><div class="n">${esc(d.numero)}</div><div class="l">${esc(d.numeroRotulo)}</div>${barras}</div>` : '<div></div>';
+        document.getElementById('lead').innerHTML = `
+          <div>
+            <span class="tag">${esc(d.tema)}</span>
+            <h1>${esc(d.titulo)}</h1>
+            <p>${esc(d.resumo)}</p>
+            ${d.porque ? `<p class="why"><b>Por que importa.</b> ${esc(d.porque)}</p>` : ''}
+            ${fonte(d)}
+          </div>${fig}`;
+      }
+      document.getElementById('lista').innerHTML = (ed.noticias || []).map(n => `
+        <article>
+          <span class="tag">${esc(n.tema)}</span>
+          <h3>${esc(n.titulo)}</h3>
+          <p>${esc(n.resumo)}</p>
+          ${n.porque ? `<p class="why"><b>Por que importa.</b> ${esc(n.porque)}</p>` : ''}
+          ${fonte(n)}
+        </article>`).join('');
+    }
+    const ant = eds.slice(1);
+    if (ant.length) {
+      document.getElementById('hist-vazio').textContent = 'As últimas edições, da mais recente para a mais antiga.';
+      document.getElementById('hist').innerHTML = ant.map(e => {
+        const itens = [e.destaque, ...(e.noticias || [])].filter(Boolean);
+        return `<li><details><summary>${dia(e.data)}, ${itens.length} notícias</summary><ul>${itens.map(n => `<li><a href="${link(n.url)}" rel="noopener">${esc(n.titulo)}</a> <span class="src">${esc(n.fonte)}</span></li>`).join('')}</ul></details></li>`;
+      }).join('');
+    }
+  };
+
+  // Reserva: a edição gravada nesta página, usada se a planilha não responder.
+  let reserva = [];
+  try { reserva = JSON.parse(document.getElementById('edicoes').textContent); } catch (e) { reserva = []; }
+
+  (async () => {
+    const caminhos = [];
+    if (PLANILHA_ID) caminhos.push([`https://docs.google.com/spreadsheets/d/${PLANILHA_ID}/gviz/tq?tqx=out:json&headers=1&sheet=${encodeURIComponent(PLANILHA_ABA)}`, deGviz]);
+    if (PLANILHA_CSV) caminhos.push([PLANILHA_CSV, deCsv]);
+    for (const [url, ler] of caminhos) {
+      try {
+        const eds = await buscar(url, ler);
+        if (eds.length) { desenhar(eds); return; }
+      } catch (e) { /* tenta o próximo caminho */ }
+    }
+    desenhar(reserva);
+  })();
 }
 </script>
 </body>
