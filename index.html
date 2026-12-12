@@ -49,10 +49,10 @@ article h3{font-size:clamp(19px,2vw,23px);font-weight:700;margin:10px 0 10px}
 article p{margin:0 0 10px;max-width:68ch}
 article .why{background:var(--soft);padding:10px 12px;border-radius:3px;font-size:15px}
 article .why b,.lead .why b{font-weight:600}
-.soon{background:var(--lime);color:#0f0f0f}
-.soon .grid article{border-top:1px solid #0f0f0f}
-.soon .sub{color:#2a2b26}
-.soon .pill{display:inline-block;border:1px solid #0f0f0f;font-size:13px;font-weight:600;padding:1px 8px;border-radius:3px}
+.metodo{background:var(--lime);color:#0f0f0f}
+.metodo .grid article{border-top:1px solid #0f0f0f}
+.metodo .sub{color:#2a2b26}
+.metodo a{color:#0f0f0f}
 .hist ol{list-style:none;padding:0;margin:0}
 .hist li{border-top:1px solid var(--rule);padding:12px 0}
 .hist details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
@@ -81,30 +81,43 @@ a:focus-visible,summary:focus-visible{outline:2px solid var(--lime);outline-offs
     </div>
   </section>
 
-  <section class="band sec soon" id="em-breve">
-    <div class="wrap">
-      <h2>Em breve nesta página</h2>
-      <p class="sub">Duas seções semanais que vão se somar ao resumo diário.</p>
-      <div class="grid">
-        <article id="artigos">
-          <span class="pill">Semanal</span>
-          <h3>Artigos novos</h3>
-          <p>Uma seleção de artigos recém-publicados no PubMed sobre atenção primária, força de trabalho em saúde, avaliação de políticas e uso de dados e IA no cuidado, com resumo e link.</p>
-        </article>
-        <article id="editais">
-          <span class="pill">Semanal</span>
-          <h3>Editais e fomento</h3>
-          <p>Chamadas de pesquisa, bolsas e editais abertos em saúde coletiva e saúde digital, com prazo e link para o edital oficial.</p>
-        </article>
-      </div>
-    </div>
-  </section>
-
   <section class="band sec hist" id="anteriores">
     <div class="wrap">
       <h2>Edições anteriores</h2>
       <p class="sub" id="hist-vazio">Esta é a primeira edição. As anteriores aparecem aqui a cada dia útil.</p>
       <ol id="hist"></ol>
+    </div>
+  </section>
+  <section class="band sec metodo" id="como-e-feito">
+    <div class="wrap">
+      <h2>Como este resumo é feito</h2>
+      <p class="sub">O que entra na seleção, de onde vem e como é escrito.</p>
+      <div class="grid">
+        <article>
+          <h3>Temas acompanhados</h3>
+          <p>SUS e financiamento, atenção primária, Mais Médicos e força de trabalho em saúde, ANS e saúde suplementar, inteligência artificial em saúde e vigilância.</p>
+        </article>
+        <article>
+          <h3>Fontes</h3>
+          <p>Portais do governo federal (Ministério da Saúde e ANS), Agência Brasil, Fiocruz, JOTA, Futuro da Saúde e grandes jornais.</p>
+        </article>
+        <article>
+          <h3>Frequência</h3>
+          <p>Uma edição por dia útil, por volta das 7h, com as notícias das últimas 24 horas. Na segunda-feira, a edição cobre desde sexta.</p>
+        </article>
+        <article>
+          <h3>Seleção</h3>
+          <p>De 5 a 8 notícias por edição, no máximo 2 do mesmo tema, só com fato novo e sem repetir notícia já publicada. Em dias com pouca novidade, a edição sai menor.</p>
+        </article>
+        <article>
+          <h3>Como é escrito</h3>
+          <p>Cada notícia tem um resumo com palavras próprias e o link para a matéria original. Os números em destaque vêm da própria matéria. A página guarda as 10 edições mais recentes.</p>
+        </article>
+        <article>
+          <h3>Quem faz</h3>
+          <p>A busca e os resumos são feitos com apoio de inteligência artificial (Claude), com curadoria da Patients2Python.</p>
+        </article>
+      </div>
     </div>
   </section>
 </main>
