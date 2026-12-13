@@ -74,7 +74,7 @@ footer p{margin:0 0 8px;max-width:80ch}
 .radar .anel{fill:none;stroke:#f3f3ee;stroke-opacity:.16;stroke-dasharray:3 5}
 .radar .borda{fill:#161615;stroke:#f3f3ee;stroke-opacity:.28}
 .radar .eixo{stroke:#f3f3ee;stroke-opacity:.12}
-.radar text{fill:#b9bab2;font:11px Inter,system-ui,sans-serif}
+.radar text{fill:#cfd0c8;font:11px Inter,system-ui,sans-serif;paint-order:stroke;stroke:#161615;stroke-width:4px;stroke-linejoin:round;pointer-events:none}
 .radar .p{fill:#8a8b83;stroke:#0f0f0f;stroke-width:1.5}
 .radar .p.hoje{fill:var(--lime)}
 .radar a{cursor:pointer}
@@ -520,12 +520,13 @@ a:focus-visible,summary:focus-visible,button:focus-visible,select:focus-visible,
     const itens = TODAS.slice().sort((a, b) => a.tema.localeCompare(b.tema, 'pt') || a.data.localeCompare(b.data) || a.ei - b.ei);
     const n = itens.length;
     const a0 = -60 * ang, a1 = a0 + 34 * ang;
-    let s = `<defs><linearGradient id="varre" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c4d84e" stop-opacity="0"/><stop offset="1" stop-color="#c4d84e" stop-opacity=".22"/></linearGradient></defs>
-      <circle class="borda" cx="${C}" cy="${C}" r="${R}"/>
+    let rotulos = '';
+    let s = `<circle class="borda" cx="${C}" cy="${C}" r="${R}"/>
       <line class="eixo" x1="${C - R}" y1="${C}" x2="${C + R}" y2="${C}"/><line class="eixo" x1="${C}" y1="${C - R}" x2="${C}" y2="${C + R}"/>`;
     for (const [d, rot] of [[1, '1 dia'], [3, '3 dias'], [7, '7 dias'], [14, '14 dias']]) {
       const r = raio(d);
-      s += `<circle class="anel" cx="${C}" cy="${C}" r="${r.toFixed(1)}"/><text x="${C + 4}" y="${(C - r - 3).toFixed(1)}">${rot}</text>`;
+      s += `<circle class="anel" cx="${C}" cy="${C}" r="${r.toFixed(1)}"/>`;
+      rotulos += `<text x="${C + 4}" y="${(C - r - 3).toFixed(1)}">${rot}</text>`;
     }
     s += `<g class="varredura"><path d="M${C} ${C} L${(C + R * Math.cos(a0)).toFixed(1)} ${(C + R * Math.sin(a0)).toFixed(1)} A${R} ${R} 0 0 1 ${(C + R * Math.cos(a1)).toFixed(1)} ${(C + R * Math.sin(a1)).toFixed(1)} Z" fill="#c4d84e" fill-opacity=".10"/><line x1="${C}" y1="${C}" x2="${(C + R * Math.cos(a1)).toFixed(1)}" y2="${(C + R * Math.sin(a1)).toFixed(1)}" stroke="#c4d84e" stroke-opacity=".55"/></g>`;
     // Mais antigas primeiro, para a última edição ficar por cima.
@@ -539,7 +540,7 @@ a:focus-visible,summary:focus-visible,button:focus-visible,select:focus-visible,
       const quando = idade <= 0 ? 'mesmo dia da edição' : `${pl(idade, 'dia', 'dias')} antes da última edição`;
       s += `<a href="#${esc(x.id)}" class="ponto" data-id="${esc(x.id)}"><title>${esc(x.tema)}: ${esc(x.titulo)} (${curta(x.data)}, ${quando})</title><circle class="p${x.ei === 0 ? ' hoje' : ''}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${x.destaque ? 8 : 5.5}"/></a>`;
     }
-    s += `<circle cx="${C}" cy="${C}" r="3.5" fill="#c4d84e"/>`;
+    s += `<circle cx="${C}" cy="${C}" r="3.5" fill="#c4d84e"/>${rotulos}`;
     $('radar').innerHTML = s;
   };
 
@@ -626,8 +627,12 @@ a:focus-visible,summary:focus-visible,button:focus-visible,select:focus-visible,
     $('f-ed').value = estado.ed;
     $('f-q').value = estado.q;
     $('f-ordem').value = estado.ordem;
-    const temas = contar(base, 'tema');
-    $('f-temas').innerHTML = [['', base.length], ...temas].map(([t, v]) =>
+    // Contagem dos temas já respeita fonte e busca, para bater com a lista.
+    const termos = semAcento(estado.q).split(/\s+/).filter(Boolean);
+    const semTema = base.filter(x => (!estado.fonte || x.fb === estado.fonte) && termos.every(t => x.busca.includes(t)));
+    const temas = contar(semTema, 'tema');
+    if (estado.tema && !temas.some(t => t[0] === estado.tema)) temas.push([estado.tema, 0]);
+    $('f-temas').innerHTML = [['', semTema.length], ...temas].map(([t, v]) =>
       `<li><button type="button" class="chip" data-tema="${esc(t)}" aria-pressed="${t === estado.tema}">${t ? esc(t) : 'Todos os temas'}<span>${v}</span></button></li>`).join('');
     const total = padrao ? lista.length : base.length;
     let sit = lista.length === total ? pl(lista.length, 'notícia', 'notícias') : `${lista.length} de ${pl(total, 'notícia', 'notícias')}`;
